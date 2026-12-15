@@ -19,7 +19,7 @@
 
   const storage = {
     get(k, fallback) { try { const v = localStorage.getItem(k); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: keep going in memory */ } }
+    set(k, v) { try { localStorage.setItem(k, k === 'ao.theme' ? v : JSON.stringify(v)); return true; } catch { return false; } }
   };
 
   /* ---------- data ---------- */
@@ -30,7 +30,24 @@
     return Object.assign({}, e, { start });
   });
   const byId = (id) => EVENTS.find((e) => e.id === id);
-  let regs = storage.get('ao.regs', []);
+  function readTickets() {
+    const items = storage.get('ao.regs', []);
+    return Array.isArray(items) ? items.filter(r => r && byId(r.eventId) &&
+      typeof r.name === 'string' && typeof r.email === 'string' &&
+      typeof r.ticketId === 'string' && /^AO-[A-Z0-9]{5,12}$/.test(r.ticketId)) : [];
+  }
+  let regs = readTickets();
+  let memoryOnly = false;
+  function saveTickets() {
+    memoryOnly = !storage.set('ao.regs', regs);
+  }
+  window.addEventListener('storage', event => {
+    if (!memoryOnly && (event.key === 'ao.regs' || event.key === null)) {
+      regs = readTickets();
+      refreshAll();
+      if (sheet.open) renderSheet();
+    }
+  });
 
   const seatsLeft = (e) => Math.max(0, e.capacity - e.taken - regs.filter((r) => r.eventId === e.id).length);
   const fillPct = (e) => Math.min(100, Math.round(((e.capacity - seatsLeft(e)) / e.capacity) * 100));
@@ -325,7 +342,7 @@
         <div class="ev__cta">
           <button class="btn btn--primary" type="submit">Get my ticket</button>
         </div>
-        <p class="form__note">We only use these details to hold your seat. They are saved in this browser, not sent anywhere.</p>
+        <p class="form__note">Demo only. Use fictional details. Your name, email and ticket stay in this browser. The phone number is checked and discarded.</p>
       </form>
     </div>`;
   }
@@ -335,7 +352,7 @@
     return `<div class="ev__main done">
       <button class="x" type="button" data-close aria-label="Close">${X}</button>
       <h2 id="dlgTitle" tabindex="-1">You&rsquo;re in, ${esc(reg.name.split(' ')[0])}.</h2>
-      <p>Your seat for <strong>${esc(e.title)}</strong> is booked. Show this ticket at the gate.</p>
+      <p>Demo ticket for <strong>${esc(e.title)}</strong>. ${memoryOnly ? 'Storage unavailable. This ticket lasts until reload.' : 'Saved in this browser only.'}</p>
       <div class="pass">
         <b>${esc(e.title)}</b>
         <p>${fmtLong(e.start)}, ${fmtTime(e.start)}</p>
@@ -355,7 +372,7 @@
     dlg.innerHTML = `<div class="ev">${artPanel(current)}${body}</div>`;
     dlg.dataset.view = view;
     tick();
-    if (view === 'form') bindForm();
+    if (view === 'form') { bindForm(); $('#f-name').focus(); }
     if (view === 'done') $('#dlgTitle').focus();
     $('.ev__main', dlg).scrollTop = 0;
   }
@@ -433,6 +450,7 @@
     });
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
+      if (!memoryOnly) regs = readTickets();
       let firstBad = null;
       inputs.forEach((i) => { if (!check(i) && !firstBad) firstBad = i; });
       if (firstBad) { firstBad.focus(); return; }
@@ -447,10 +465,10 @@
         eventId: current.id,
         name: f.name.value.trim().replace(/\s+/g, ' '),
         email,
-        phone: f.phone.value.trim(),
+        startsAt: current.start.toISOString(),
         at: Date.now()
       };
-      regs.push(reg); storage.set('ao.regs', regs);
+      regs.push(reg); saveTickets();
       draft = { name: '', email: '', phone: '', id: false };
       $('#ticketCount').textContent = regs.length;
       renderDialog('done', reg);
@@ -465,9 +483,11 @@
       <div class="sheet__top"><h2 id="sheetTitle">My tickets</h2><button class="x" style="position:static" type="button" data-close aria-label="Close my tickets">${X}</button></div>
       ${list.length ? list.map((r) => {
         const e = byId(r.eventId), c = CATS[e.cat];
+        const when = typeof r.startsAt === 'string' && Number.isFinite(Date.parse(r.startsAt))
+          ? new Date(r.startsAt) : e.start;
         return `<article class="mini" style="--cat:var(${c.color})">
           <b>${esc(e.title)}</b>
-          <p>${fmtLong(e.start)}, ${fmtTime(e.start)}</p>
+          <p>${fmtLong(when)}, ${fmtTime(when)}</p>
           <p>${esc(e.venue)}. Booked for ${esc(r.name)}.</p>
           <div class="mini__row"><span class="mini__id">${r.ticketId}</span>
             <button class="btn btn--text" type="button" data-cancel="${r.ticketId}">Cancel ticket</button></div>
@@ -490,8 +510,9 @@
         setTimeout(() => { if (c.isConnected) { delete c.dataset.sure; c.textContent = 'Cancel ticket'; } }, 3500);
         return;
       }
+      if (!memoryOnly) regs = readTickets();
       regs = regs.filter((r) => r.ticketId !== c.dataset.cancel);
-      storage.set('ao.regs', regs);
+      saveTickets();
       renderSheet(); refreshAll(); toast('Ticket cancelled. Your seat is back in the pool.');
     }
   });
@@ -509,6 +530,7 @@
   $('#chips').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-cat]'); if (!b) return;
     state.cat = b.dataset.cat; renderChips(); renderGrid(true);
+    $('#chips [aria-pressed="true"]').focus();
   });
   $('#resetBtn').addEventListener('click', () => {
     state.q = ''; state.cat = 'all'; $('#q').value = ''; renderChips(); renderGrid(true); $('#q').focus();

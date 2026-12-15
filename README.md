@@ -85,3 +85,19 @@ I looked at Awwwards' brutalist and typographic sites, festival site roundups an
 ## Notes
 
 All events, venues and seat numbers are made-up demo data. Registration details are stored only in the visitor's browser.
+
+## Local regression check
+
+The browser reads fictional events → renders filtered SVG tickets → validates the dialog → saves registrations → derives seats remaining. New tickets retain the booked date when the rotating demo calendar advances. Only use invented details. Names and emails stay in localStorage until cancellation or browser clearing. The phone field is validated but no longer persisted. Previously stored tickets may still contain it. The display barcode does not validate entry.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+# In a second terminal with Node installed
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+node tests/booking.cjs
+```
+
+The Playwright check covers filtering, sorting, keyboard opening, form errors, duplicate email rejection, ticket persistence, 28 → 27 → 28 seats, cancellation, theme persistence and malformed storage. Verified locally in Chromium-based Brave with desktop, mobile, tablet and short viewports. Same-origin tabs refresh on writes. Two simultaneous bookings can still race. No cross-device seat enforcement.
+
+For a real campus rollout, keep Pages as a separate demo and propose a server with authenticated registrations, uniqueness on event and user, and an atomic capacity check in one transaction. Confirm hosting, consent, retention and operator access before migrating. No backend or external registration service was added.

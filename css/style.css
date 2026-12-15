@@ -244,6 +244,7 @@ p { margin: 0; }
 .sticker__cd { font: 700 1.6rem/1 var(--f-display); font-variation-settings: "wdth" 90; font-variant-numeric: tabular-nums; padding-top: .35rem; }
 
 /* ---------- marquee ---------- */
+main { overflow-x: clip; }
 .marquee {
   position: relative; z-index: 3;
   margin: -1.5rem -2vw 0; padding: .9rem 0;
